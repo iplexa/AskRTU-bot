@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кабинет преподавателя — AskRTU</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f8fafc;color:#0f172a;font-size:15px;line-height:1.5}
+a{color:#1e3a5f;text-decoration:none}
+button{cursor:pointer}
+.wrap{max-width:960px;margin:0 auto;padding:16px}
+.header{background:#1e3a5f;color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;border-radius:10px}
+.header h1{font-size:18px;font-weight:700}
+.header .user-info{font-size:13px;opacity:.8}
+.btn-logout{background:rgba(255,255,255,.15);border:none;color:#fff;padding:6px 14px;border-radius:6px;font-size:13px;cursor:pointer}
+.btn-logout:hover{background:rgba(255,255,255,.25)}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{padding:8px 18px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;font-size:14px;font-weight:500;color:#475569;cursor:pointer}
+.tab:hover,.tab.active{background:#1e3a5f;color:#fff;border-color:#1e3a5f}
+.ticket-list{display:flex;flex-direction:column;gap:8px}
+.ticket-item{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:14px 16px;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.ticket-item:hover{border-color:#1e3a5f}
+.ticket-item .num{font-weight:700;font-size:13px;color:#1e3a5f;min-width:80px}
+.ticket-item .cat{flex:1;padding:0 12px;color:#334155}
+.ticket-item .badge{font-size:12px;padding:3px 8px;border-radius:12px;font-weight:600}
+.badge-new{background:#dbeafe;color:#1d4ed8}
+.badge-in_progress{background:#dcfce7;color:#15803d}
+.badge-awaiting_clarification{background:#fef9c3;color:#92400e}
+.badge-assigned{background:#ede9fe;color:#5b21b6}
+.badge-closed{background:#f1f5f9;color:#64748b}
+.detail{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:20px}
+.detail h2{font-size:17px;font-weight:700;margin-bottom:4px}
+.detail .meta{font-size:13px;color:#64748b;margin-bottom:16px}
+.detail .body{background:#f8fafc;border-radius:6px;padding:12px;margin-bottom:16px;white-space:pre-wrap;font-size:14px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.btn{padding:8px 16px;border-radius:7px;border:none;font-size:14px;font-weight:500;cursor:pointer}
+.btn-primary{background:#1e3a5f;color:#fff}
+.btn-primary:hover{background:#16305a}
+.btn-secondary{background:#e2e8f0;color:#334155}
+.btn-secondary:hover{background:#cbd5e1}
+.btn-danger{background:#fee2e2;color:#991b1b}
+.btn-danger:hover{background:#fecaca}
+.btn-back{background:none;border:none;color:#64748b;font-size:13px;padding:0;margin-bottom:12px;cursor:pointer}
+.btn-back:hover{color:#1e3a5f}
+.history{margin-top:16px}
+.history h3{font-size:14px;font-weight:600;color:#475569;margin-bottom:8px}
+.history-item{font-size:13px;color:#475569;padding:6px 0;border-bottom:1px solid #f1f5f9}
+.input-panel{margin-top:16px;background:#f8fafc;border-radius:8px;padding:14px}
+.input-panel label{font-size:13px;font-weight:600;color:#334155;display:block;margin-bottom:6px}
+.input-panel textarea{width:100%;padding:8px;border:1px solid #e2e8f0;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical;min-height:80px}
+.input-panel select{width:100%;padding:8px;border:1px solid #e2e8f0;border-radius:6px;font-size:14px;font-family:inherit;margin-bottom:8px}
+.input-panel .row{display:flex;gap:8px;margin-top:8px}
+.empty{text-align:center;color:#94a3b8;padding:40px;font-size:14px}
+.error{background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:7px;font-size:14px;margin-bottom:12px}
+.loading{text-align:center;color:#94a3b8;padding:40px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>AskRTU — Кабинет преподавателя</h1>
+    <div style="display:flex;align-items:center;gap:12px">
+      <span class="user-info" id="user-name"></span>
+      <button class="btn-logout" onclick="logout()">Выйти</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('queue',this)">📥 Очередь</button>
+      <button class="tab" onclick="switchTab('active',this)">🔄 Активные</button>
+      <button class="tab" onclick="switchTab('closed',this)">✅ Закрытые</button>
+    </div>
+
+    <div id="list-view">
+      <div id="ticket-list" class="ticket-list">
+        <div class="loading">Загрузка...</div>
+      </div>
+    </div>
+
+    <div id="detail-view" style="display:none">
+      <button class="btn-back" onclick="backToList()">← Назад к списку</button>
+      <div class="detail" id="detail-content"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STATUS_LABELS = {
+  new: 'Новый', in_progress: 'В работе',
+  awaiting_clarification: 'Ожидает уточнения',
+  assigned: 'Назначено', closed: 'Закрыт'
+};
+const OUTCOME_LABELS = {
+  resolved: 'Решено', redirected: 'Перенаправлено',
+  rejected: 'Отказано', consultation_scheduled: 'Консультация назначена'
+};
+const ACTION_LABELS = {
+  accept: 'Принять в работу',
+  answer: 'Ответить',
+  clarify: 'Запросить уточнение',
+  close: 'Закрыть',
+  consultation_offer: 'Предложить консультацию',
+  consultation_close_now: 'Закрыть консультацию',
+};
+const CLARIFICATION_TYPES = {
+  description: 'Описание проблемы', files: 'Файлы/скриншоты',
+  credentials: 'Учётные данные', timing: 'Сроки', other: 'Другое'
+};
+
+let currentTab = 'queue';
+let currentTicketId = null;
+
+async function api(path, opts) {
+  const r = await fetch(path, {credentials: 'include', ...opts});
+  if (r.status === 401) { window.location.href = '/teacher/login'; throw new Error('auth'); }
+  return r;
+}
+
+async function init() {
+  try {
+    await loadTab('queue');
+  } catch(e) {
+    if (e.message !== 'auth') console.error(e);
+  }
+}
+
+async function loadTab(tab) {
+  currentTab = tab;
+  const endpoints = {queue: '/api/queue', active: '/api/tickets/active', closed: '/api/tickets/closed'};
+  const listEl = document.getElementById('ticket-list');
+  listEl.innerHTML = '<div class="loading">Загрузка...</div>';
+  const r = await api(endpoints[tab]);
+  const tickets = await r.json();
+  renderList(tickets);
+}
+
+function renderList(tickets) {
+  const el = document.getElementById('ticket-list');
+  if (!tickets.length) { el.innerHTML = '<div class="empty">Нет обращений</div>'; return; }
+  el.innerHTML = tickets.map(t => `
+    <div class="ticket-item" onclick="openTicket(${t.id})">
+      <span class="num">${esc(t.number)}</span>
+      <span class="cat">${esc(t.category)}</span>
+      <span class="badge badge-${t.status}">${STATUS_LABELS[t.status] || t.status}</span>
+    </div>`).join('');
+}
+
+async function openTicket(id) {
+  currentTicketId = id;
+  document.getElementById('list-view').style.display = 'none';
+  document.getElementById('detail-view').style.display = 'block';
+  document.getElementById('detail-content').innerHTML = '<div class="loading">Загрузка...</div>';
+  const r = await api('/api/tickets/' + id);
+  const t = await r.json();
+  renderDetail(t);
+}
+
+function renderDetail(t) {
+  const actions = (t.actions || []).filter(a => ACTION_LABELS[a]);
+  const actionBtns = actions.map(a => {
+    let cls = 'btn btn-primary';
+    if (a === 'close' || a === 'consultation_close_now') cls = 'btn btn-danger';
+    return `<button class="${cls}" onclick="handleAction('${a}',${t.id})">${ACTION_LABELS[a]}</button>`;
+  }).join('');
+
+  const historyHtml = (t.history || []).slice(-5).map(h =>
+    `<div class="history-item">${formatTs(h.ts)} — ${esc(h.action)}${h.detail ? ': ' + esc(h.detail) : ''}</div>`
+  ).join('');
+
+  const clarHtml = (t.clarifications || []).map(c => {
+    const types = c.type_labels.join(', ');
+    const ans = c.answer_text ? `<br><em>Ответ: ${esc(c.answer_text)}</em>` : '';
+    return `<div class="history-item">Уточнение [${esc(types)}]${c.comment ? ': ' + esc(c.comment) : ''}${ans}</div>`;
+  }).join('');
+
+  const consultHtml = t.consultation ? `
+    <div style="margin-top:12px;padding:10px;background:#ede9fe;border-radius:7px;font-size:13px">
+      <strong>Консультация:</strong> ${esc(t.consultation.status)}
+      ${t.consultation.chosen_slot ? ' — ' + esc(t.consultation.chosen_slot) : ''}
+      ${t.consultation.slots ? '<br>Слоты: ' + t.consultation.slots.map(esc).join(', ') : ''}
+    </div>` : '';
+
+  document.getElementById('detail-content').innerHTML = `
+    <h2>${esc(t.number)} — ${esc(t.category)}</h2>
+    <div class="meta">Статус: ${STATUS_LABELS[t.status] || t.status}${t.outcome ? ' · ' + (OUTCOME_LABELS[t.outcome] || t.outcome) : ''} · ${formatTs(t.created_at)}</div>
+    <div class="body">${esc(t.text)}</div>
+    ${consultHtml}
+    <div id="error-detail" class="error" style="display:none"></div>
+    <div class="actions">${actionBtns}</div>
+    <div id="input-area"></div>
+    ${(clarHtml || historyHtml) ? `<div class="history"><h3>История</h3>${clarHtml}${historyHtml}</div>` : ''}
+  `;
+}
+
+async function handleAction(action, id) {
+  const area = document.getElementById('input-area');
+  hideDetailError();
+
+  if (action === 'accept') {
+    await doAction(id, 'accept', null);
+  } else if (action === 'consultation_close_now') {
+    await doAction(id, 'consultation/close-now', null);
+  } else if (action === 'answer') {
+    area.innerHTML = `
+      <div class="input-panel">
+        <label>Ответ студенту</label>
+        <textarea id="action-text" placeholder="Введите ответ..."></textarea>
+        <div class="row">
+          <button class="btn btn-primary" onclick="submitAnswer(${id})">Отправить</button>
+          <button class="btn btn-secondary" onclick="cancelInput()">Отмена</button>
+        </div>
+      </div>`;
+  } else if (action === 'clarify') {
+    const types = Object.entries(CLARIFICATION_TYPES).map(([k, v]) =>
+      `<label style="display:flex;align-items:center;gap:6px;font-size:14px;margin-bottom:4px"><input type="checkbox" name="ctype" value="${k}"> ${v}</label>`
+    ).join('');
+    area.innerHTML = `
+      <div class="input-panel">
+        <label>Что уточнить?</label>${types}
+        <label style="margin-top:8px">Комментарий (необязательно)</label>
+        <textarea id="action-text" placeholder="Дополнительные детали..."></textarea>
+        <div class="row">
+          <button class="btn btn-primary" onclick="submitClarify(${id})">Запросить</button>
+          <button class="btn btn-secondary" onclick="cancelInput()">Отмена</button>
+        </div>
+      </div>`;
+  } else if (action === 'close') {
+    area.innerHTML = `
+      <div class="input-panel">
+        <label>Итог закрытия</label>
+        <select id="outcome-select">
+          <option value="resolved">Решено</option>
+          <option value="redirected">Перенаправлено</option>
+          <option value="rejected">Отказано</option>
+          <option value="consultation_scheduled">Консультация назначена</option>
+        </select>
+        <label>Причина/комментарий (необязательно)</label>
+        <textarea id="action-text" placeholder="Добавьте пояснение..."></textarea>
+        <div class="row">
+          <button class="btn btn-danger" onclick="submitClose(${id})">Закрыть обращение</button>
+          <button class="btn btn-secondary" onclick="cancelInput()">Отмена</button>
+        </div>
+      </div>`;
+  } else if (action === 'consultation_offer') {
+    area.innerHTML = `
+      <div class="input-panel">
+        <label>Предложите слоты для консультации (по одному на строку)</label>
+        <textarea id="action-text" placeholder="Пятница 16:00&#10;Суббота 11:00"></textarea>
+        <div class="row">
+          <button class="btn btn-primary" onclick="submitConsult(${id})">Предложить</button>
+          <button class="btn btn-secondary" onclick="cancelInput()">Отмена</button>
+        </div>
+      </div>`;
+  }
+}
+
+async function submitAnswer(id) {
+  const text = document.getElementById('action-text').value.trim();
+  if (!text) return;
+  await doAction(id, 'answer', {text});
+}
+async function submitClarify(id) {
+  const checked = [...document.querySelectorAll('input[name=ctype]:checked')].map(el => el.value);
+  if (!checked.length) { showDetailError('Выберите хотя бы один тип уточнения'); return; }
+  const comment = document.getElementById('action-text').value.trim() || null;
+  await doAction(id, 'clarify', {types: checked, comment});
+}
+async function submitClose(id) {
+  const outcome = document.getElementById('outcome-select').value;
+  const reason = document.getElementById('action-text').value.trim() || null;
+  await doAction(id, 'close', {outcome, reason});
+}
+async function submitConsult(id) {
+  const raw = document.getElementById('action-text').value.trim();
+  if (!raw) return;
+  const slots = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  await doAction(id, 'consultation/offer', {slots});
+}
+
+async function doAction(id, action, body) {
+  hideDetailError();
+  try {
+    const opts = {
+      method: 'POST',
+      credentials: 'include',
+      headers: body ? {'Content-Type': 'application/json'} : {},
+      body: body ? JSON.stringify(body) : undefined,
+    };
+    const r = await api('/api/tickets/' + id + '/' + action, opts);
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({detail: 'Ошибка'}));
+      showDetailError(err.detail || 'Ошибка');
+      return;
+    }
+    const t = await r.json();
+    renderDetail(t);
+  } catch(e) {
+    if (e.message !== 'auth') showDetailError('Ошибка соединения');
+  }
+}
+
+function cancelInput() { document.getElementById('input-area').innerHTML = ''; }
+function showDetailError(msg) { const e = document.getElementById('error-detail'); if (e) { e.textContent = msg; e.style.display = 'block'; } }
+function hideDetailError() { const e = document.getElementById('error-detail'); if (e) e.style.display = 'none'; }
+
+function backToList() {
+  document.getElementById('detail-view').style.display = 'none';
+  document.getElementById('list-view').style.display = 'block';
+  loadTab(currentTab);
+}
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  loadTab(tab);
+}
+
+async function logout() {
+  await fetch('/api/teacher-browser-auth/logout', {method: 'POST', credentials: 'include'});
+  window.location.href = '/teacher/login';
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function formatTs(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}); }
+  catch(e) { return iso; }
+}
+
+init();
+</script>
+</body>
+</html>

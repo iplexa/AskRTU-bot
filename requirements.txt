@@ -1,0 +1,10 @@
+maxapi[fastapi]
+SQLAlchemy>=2.0
+asyncpg
+aiosqlite
+alembic
+pydantic-settings
+python-dotenv
+httpx
+apscheduler
+python-multipart

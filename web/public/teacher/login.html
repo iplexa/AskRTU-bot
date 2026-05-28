@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вход — AskRTU</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f8fafc;color:#0f172a;font-size:15px;line-height:1.5}
+.login-wrap{max-width:380px;margin:80px auto;padding:20px}
+.login-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:32px}
+.login-card h1{font-size:20px;font-weight:700;color:#1e3a5f;margin-bottom:6px}
+.login-card .sub{font-size:14px;color:#64748b;margin-bottom:24px}
+.login-card input{width:100%;padding:10px 12px;border:1px solid #e2e8f0;border-radius:7px;font-size:15px;font-family:inherit;margin-bottom:12px}
+.login-card input:focus{outline:none;border-color:#1e3a5f}
+.btn-full{width:100%;padding:11px;border-radius:7px;border:none;background:#1e3a5f;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.btn-full:hover{background:#16305a}
+.btn-full:disabled{opacity:.5;cursor:not-allowed}
+.btn{padding:8px 16px;border-radius:7px;border:none;font-size:14px;font-weight:500;cursor:pointer}
+.btn-secondary{background:#e2e8f0;color:#334155}
+.waiting{text-align:center;padding:16px 0}
+.waiting .spinner{font-size:28px;display:block;margin-bottom:12px}
+.waiting p{font-size:14px;color:#475569}
+.error{background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:7px;font-size:14px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-card">
+    <h1>Кабинет преподавателя</h1>
+    <p class="sub">Введите номер телефона, привязанный к вашему аккаунту Max. Вы получите запрос подтверждения в боте.</p>
+
+    <div id="error" class="error" style="display:none"></div>
+
+    <div id="form-section">
+      <input type="tel" id="phone" placeholder="+7 999 123-45-67" autocomplete="tel">
+      <button class="btn-full" id="submit-btn" onclick="startLogin()">Запросить вход</button>
+    </div>
+
+    <div id="waiting-section" class="waiting" style="display:none">
+      <span class="spinner">⏳</span>
+      <p><strong>Ожидание подтверждения</strong></p>
+      <p>Откройте бот AskRTU и нажмите «Подтвердить вход».</p>
+      <br>
+      <button class="btn btn-secondary" onclick="cancelWaiting()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let pollInterval = null;
+let loginToken = null;
+
+async function startLogin() {
+  const phone = document.getElementById('phone').value.trim();
+  if (!phone) { showError('Введите номер телефона'); return; }
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  hideError();
+  try {
+    const r = await fetch('/api/teacher-browser-auth/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({phone}),
+    });
+    if (r.status === 429) { showError('Слишком много попыток. Попробуйте позже.'); btn.disabled = false; return; }
+    if (!r.ok) { showError('Ошибка сервера. Попробуйте позже.'); btn.disabled = false; return; }
+    const data = await r.json();
+    loginToken = data.token;
+    document.getElementById('form-section').style.display = 'none';
+    document.getElementById('waiting-section').style.display = 'block';
+    pollInterval = setInterval(pollStatus, 2000);
+  } catch(e) {
+    showError('Ошибка соединения. Попробуйте позже.');
+    btn.disabled = false;
+  }
+}
+
+async function pollStatus() {
+  if (!loginToken) return;
+  try {
+    const r = await fetch('/api/teacher-browser-auth/status?token=' + encodeURIComponent(loginToken));
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data.status === 'confirmed') {
+      clearInterval(pollInterval);
+      window.location.href = '/teacher';
+    } else if (data.status === 'declined') {
+      clearInterval(pollInterval);
+      cancelWaiting();
+      showError('Вход отклонён в боте.');
+    } else if (data.status === 'expired') {
+      clearInterval(pollInterval);
+      cancelWaiting();
+      showError('Время ожидания истекло. Попробуйте ещё раз.');
+    }
+  } catch(e) {}
+}
+
+function cancelWaiting() {
+  if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+  loginToken = null;
+  document.getElementById('form-section').style.display = 'block';
+  document.getElementById('submit-btn').disabled = false;
+  document.getElementById('waiting-section').style.display = 'none';
+}
+
+function showError(msg) { const e = document.getElementById('error'); e.textContent = msg; e.style.display = 'block'; }
+function hideError() { document.getElementById('error').style.display = 'none'; }
+
+document.getElementById('phone').addEventListener('keydown', e => { if (e.key === 'Enter') startLogin(); });
+</script>
+</body>
+</html>
